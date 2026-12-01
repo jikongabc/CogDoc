@@ -45,6 +45,7 @@ interface ApiFixtureOptions {
   uploadDelayMs?: number;
   metadataDelayMs?: number;
   initialKnowledgeBase?: boolean;
+  initialDocument?: boolean;
   initialEmbeddingProfile?: "local" | "cloud";
   includeCustomRole?: boolean;
   permissions?: string[];
@@ -62,7 +63,7 @@ async function installApi(page: Page, options: ApiFixtureOptions = {}) {
     embedding_profile_id: options.initialEmbeddingProfile ?? "local",
     embedding_model: options.initialEmbeddingProfile === "cloud" ? "enterprise-embed" : "BAAI/bge-m3",
   }] : [];
-  let documentReady = false;
+  let documentReady = options.initialDocument ?? false;
   let jobReads = 0;
   let feedbackPayload: Record<string, unknown> | null = null;
   let savedKnowledgePayload: Record<string, unknown> | null = null;
@@ -778,4 +779,33 @@ test("mobile navigation closes after route change", async ({ page }) => {
   await navigation.getByRole("link", { name: "知识", exact: true }).click();
   await expect(page).toHaveURL(/\/knowledge$/);
   await expect(navigation).toBeHidden();
+});
+
+test("document details open by click or keyboard and return focus without deleting", async ({ page }) => {
+  await installApi(page, { initialKnowledgeBase: true, initialDocument: true });
+  const deletes: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "DELETE") deletes.push(request.url());
+  });
+  await page.goto("/login");
+  await page.getByLabel("邮箱").fill("alice@acme.example");
+  await page.getByLabel("密码").fill("correct horse battery");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/knowledge/policies");
+  const filename = page.getByRole("button", { name: "security.pdf", exact: true });
+  const details = page.getByRole("dialog", { name: "文档详情" });
+  await filename.click();
+  await expect(details).toContainText("security.pdf");
+  await expect(details).toContainText("PDF");
+  await expect(details).toContainText("直接上传");
+  await expect(details).toContainText("ver-1");
+  await details.getByRole("button", { name: "关闭" }).click();
+  await expect(filename).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(details).toContainText("security.pdf");
+  await page.keyboard.press("Escape");
+  await expect(details).toBeHidden();
+  await expect(filename).toBeFocused();
+  expect(deletes).toEqual([]);
 });
