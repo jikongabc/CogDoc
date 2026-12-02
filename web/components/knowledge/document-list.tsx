@@ -6,7 +6,7 @@ import type { Document } from "@/lib/api/types";
 import { DataGrid, type DataGridColumn } from "@/components/data-display/data-grid";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { formatFileType } from "@/lib/utils";
 
 function shortId(value?: string) {
@@ -28,7 +28,34 @@ export function DocumentList({
     {
       id: "name",
       header: "文档",
-      cell: (row) => <div className="flex min-w-64 items-center gap-2.5"><span className="flex size-7 shrink-0 items-center justify-center rounded-[4px] bg-surface-subtle text-muted-foreground">{row.kind === "url" ? <Link2 className="size-3.5" /> : <FileText className="size-3.5" />}</span><div className="min-w-0"><div className="truncate font-medium">{row.name}</div><div className="mt-0.5 truncate text-[11px] text-muted-foreground">{row.origin_uri || row.connector_type}</div></div></div>,
+      cell: (row) => (
+        <div className="flex min-w-64 items-center gap-2.5">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-[4px] bg-surface-subtle text-muted-foreground">
+            {row.kind === "url" ? <Link2 className="size-3.5" /> : <FileText className="size-3.5" />}
+          </span>
+          <div className="min-w-0">
+            <Dialog>
+              <DialogTrigger asChild>
+                <button type="button" className="block max-w-full truncate text-left font-medium text-primary hover:underline">
+                  {row.name}
+                </button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>文档详情</DialogTitle>
+                  <DialogDescription className="break-all">{row.name}</DialogDescription>
+                </DialogHeader>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+                  <dt>类型</dt><dd>{formatFileType(row.media_type)}</dd>
+                  <dt>来源</dt><dd className="break-all">{row.connector_type === "legacy-upload" ? "直接上传" : row.connector_type}</dd>
+                  <dt>版本</dt><dd>{shortId(row.version_id || row.sha256)}</dd>
+                </dl>
+              </DialogContent>
+            </Dialog>
+            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">{row.origin_uri || row.connector_type}</div>
+          </div>
+        </div>
+      ),
     },
     { id: "type", header: "类型", cell: (row) => <Badge>{formatFileType(row.media_type)}</Badge> },
     { id: "source", header: "来源", cell: (row) => <span className="text-muted-foreground">{row.connector_type === "legacy-upload" ? "直接上传" : row.connector_type}</span> },
