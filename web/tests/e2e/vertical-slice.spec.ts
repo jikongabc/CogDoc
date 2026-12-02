@@ -809,3 +809,74 @@ test("document details open by click or keyboard and return focus without deleti
   await expect(filename).toBeFocused();
   expect(deletes).toEqual([]);
 });
+test("audit list keeps valid records visible beside an out-of-range date", async ({ page }) => {
+  await installApi(page, { permissions: ["read", "manage_access"] });
+  await page.route("**/audit-events?*", (route) => json(route, { events: [
+    { action: "invalid-date-event", created_at: 8640000000000001 },
+    { action: "valid-date-event", created_at: "2026-08-01T12:00:00Z" },
+  ] }));
+  await page.goto("/login");
+  await page.getByLabel("邮箱").fill("alice@acme.example");
+  await page.getByLabel("密码").fill("correct horse battery");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/admin/audit");
+  const rowFor = (action: string) => page.getByRole("row").filter({
+    has: page.getByRole("cell", { name: action, exact: true }),
+  });
+  await expect(rowFor("invalid-date-event").getByRole("cell").last()).toHaveText("—");
+  await expect(rowFor("valid-date-event").getByRole("cell").last()).toContainText("2026");
+});
+
+test.describe("knowledge upload queue", () => {
+  async function openUpload(page: Page) {
+    const api = await installApi(page, { initialKnowledgeBase: true });
+    await page.goto("/login");
+    await page.getByLabel("邮箱").fill("alice@acme.example");
+    await page.getByLabel("密码").fill("correct horse battery");
+    await page.getByRole("button", { name: "登录", exact: true }).click();
+    await expect(page).toHaveURL(/\/home$/);
+    await page.goto("/knowledge/policies");
+    await page.getByRole("tab", { name: "上传" }).click();
+    return () => Array.from(api.uploadedBody().matchAll(/filename="([^"]+)"/g), (match) => match[1]);
+  }
+
+  const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) });
+
+  test("completed batch ignores drops until continue upload", async ({ page }) => {
+    const uploadedNames = await openUpload(page);
+    const input = page.getByLabel("选择要上传的文档");
+    const submit = page.getByRole("button", { name: "上传 1 个文件" });
+    await input.setInputFiles(file("A.txt"));
+    await submit.click();
+    const completed = page.getByText(/入库完成/);
+    await expect(completed).toBeVisible();
+    expect(uploadedNames()).toEqual(["A.txt"]);
+
+    await input.evaluate((element) => {
+      const dataTransfer = new DataTransfer();
+      dataTransfer.items.add(new File(["B"], "B.txt", { type: "text/plain" }));
+      element.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+    });
+    await expect(completed).toBeVisible();
+    await expect(page.getByText("待上传", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("B.txt", { exact: true })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "继续上传" }).click();
+    await input.setInputFiles(file("B.txt"));
+    await expect(page.getByText("A.txt", { exact: true })).toHaveCount(0);
+    await expect(page.getByText("B.txt", { exact: true })).toBeVisible();
+    await submit.click();
+    await expect.poll(uploadedNames).toEqual(["B.txt"]);
+  });
+
+  test("consecutive selections before first submit share a batch", async ({ page }) => {
+    const uploadedNames = await openUpload(page);
+    const input = page.getByLabel("选择要上传的文档");
+    await input.setInputFiles(file("A.txt"));
+    await expect(page.getByRole("button", { name: "上传 1 个文件" })).toBeVisible();
+    await input.setInputFiles(file("B.txt"));
+    await page.getByRole("button", { name: "上传 2 个文件" }).click();
+    await expect.poll(uploadedNames).toEqual(["A.txt", "B.txt"]);
+  });
+});
