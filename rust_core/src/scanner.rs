@@ -1,6 +1,7 @@
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -79,15 +80,14 @@ fn supported_source_paths(
 pub fn list_supported_source_files(
     doc_dir: &str,
     supported_extensions: &[String],
-) -> std::io::Result<Vec<String>> {
+) -> std::io::Result<Vec<OsString>> {
     supported_source_paths(doc_dir, supported_extensions).map(|paths| {
         paths
             .into_iter()
             .map(|path| {
                 path.file_name()
                     .expect("read_dir paths always have a file name")
-                    .to_string_lossy()
-                    .into_owned()
+                    .to_os_string()
             })
             .collect()
     })
@@ -108,14 +108,16 @@ pub fn parallel_scan_source_manifest(
             let name = path
                 .file_name()
                 .expect("read_dir paths always have a file name")
-                .to_string_lossy()
-                .into_owned();
+                .to_os_string();
             let (sha256, size) =
                 calculate_sha256_bounded(path, max_source_bytes).map_err(|error| {
                     if error.kind() == std::io::ErrorKind::InvalidData {
                         std::io::Error::new(
                             error.kind(),
-                            format!("source exceeds {max_source_bytes} bytes: {name}"),
+                            format!(
+                                "source exceeds {max_source_bytes} bytes: {}",
+                                name.to_string_lossy()
+                            ),
                         )
                     } else {
                         error
@@ -134,7 +136,7 @@ pub fn parallel_scan_source_manifest(
 
 // 单个 PDF 的指纹信息(文件名/大小/内容哈希)
 pub struct ScannedFileInfo {
-    pub name: String,
+    pub name: OsString,
     pub size: u64,
     pub sha256: String,
 }
@@ -156,7 +158,7 @@ pub fn parallel_scan_manifest(doc_dir: &str) -> std::io::Result<Vec<ScannedFileI
             Ok((
                 idx,
                 ScannedFileInfo {
-                    name: file_name,
+                    name: file_name.into(),
                     size: file_size,
                     sha256: hash_str,
                 },

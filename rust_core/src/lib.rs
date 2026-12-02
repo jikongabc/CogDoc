@@ -43,7 +43,7 @@ fn scan_pdf_manifest_native<'py>(
 fn list_supported_files_native(
     source_dir: String,
     supported_extensions: Vec<String>,
-) -> PyResult<Vec<String>> {
+) -> PyResult<Vec<std::ffi::OsString>> {
     scanner::list_supported_source_files(&source_dir, &supported_extensions).map_err(PyErr::from)
 }
 

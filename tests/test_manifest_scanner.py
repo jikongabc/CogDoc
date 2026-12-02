@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from tests._native import require_rust_core
 
@@ -133,3 +135,13 @@ def test_source_manifest_preserves_missing_and_not_directory_errors(tmp_path):
         rust_core.scan_source_manifest_native(
             "kb", str(regular_file), [".txt"], 10
         )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX byte filenames")
+def test_source_manifest_preserves_distinct_byte_names(tmp_path):
+    names = [os.fsdecode(value) for value in (b"a\xfe.txt", b"a\xff.txt")]
+    for name in names:
+        (tmp_path / name).write_bytes(b"text")
+    assert rust_core.list_supported_files_native(str(tmp_path), [".txt"]) == names
+    manifest = rust_core.scan_source_manifest_native("kb", str(tmp_path), [".txt"], 10)
+    assert _names(manifest) == names
