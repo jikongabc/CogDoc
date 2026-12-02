@@ -92,8 +92,7 @@ export function UploadZone({ kbId }: { kbId: string }) {
   }, [jobQuery.data?.status, kbId, queryClient, workspaceId]);
 
   const acceptFiles = useCallback((candidates: File[]) => {
-    if (!candidates.length) return;
-    setJobId(null);
+    if (uploading || jobId || !candidates.length) return;
     setUploadError(null);
     setFiles((current) => {
       const known = new Set(current.map((file) => file.name));
@@ -116,7 +115,7 @@ export function UploadZone({ kbId }: { kbId: string }) {
       }
       return next;
     });
-  }, []);
+  }, [uploading, jobId]);
 
   const upload = async () => {
     if (!files.length) return;
@@ -211,7 +210,7 @@ export function UploadZone({ kbId }: { kbId: string }) {
 
       <div
         className={cn("flex min-h-32 items-center justify-center rounded-[6px] border border-dashed border-border-strong bg-surface px-5 py-5 text-center transition-colors", dragging && "border-primary bg-primary-subtle", files.length && "min-h-0 border-solid")}
-        onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
+        onDragEnter={(event) => { event.preventDefault(); setDragging(!uploading && !jobId); }}
         onDragOver={(event) => event.preventDefault()}
         onDragLeave={(event) => { event.preventDefault(); setDragging(false); }}
         onDrop={(event) => { event.preventDefault(); setDragging(false); acceptFiles(Array.from(event.dataTransfer.files)); }}

@@ -140,19 +140,20 @@ jobs:
 
       - name: Start versioned S3-compatible storage
         run: |
-          docker run --detach --rm --name cogdoc-ci-minio \
-            --publish 9000:9000 \
-            --env MINIO_ROOT_USER="$AWS_ACCESS_KEY_ID" \
-            --env MINIO_ROOT_PASSWORD="$AWS_SECRET_ACCESS_KEY" \
-            minio/minio@sha256:d249d1fb6966de4d8ad26c04754b545205ff15a62e4fd19ebd0f26fa5baacbc0 \
-            server /data --address :9000
+          git clone --quiet --depth 1 --branch RELEASE.2025-10-15T17-29-55Z https://github.com/minio/minio.git "$RUNNER_TEMP/minio-src"
+          test "$(git -C "$RUNNER_TEMP/minio-src" rev-parse HEAD)" = "9e49d5e7a648f00e26f2246f4dc28e6b07f8c84a"
+          (cd "$RUNNER_TEMP/minio-src" && go build -mod=readonly -o "$RUNNER_TEMP/minio" .)
+          MINIO_ROOT_USER="$AWS_ACCESS_KEY_ID" MINIO_ROOT_PASSWORD="$AWS_SECRET_ACCESS_KEY" \
+            "$RUNNER_TEMP/minio" server "$RUNNER_TEMP/minio-data" --address 127.0.0.1:9000 >"$RUNNER_TEMP/minio.log" 2>&1 &
+          minio_pid=$!
           for attempt in $(seq 1 30); do
+            if ! kill -0 "$minio_pid" 2>/dev/null; then break; fi
             if curl --fail --silent http://127.0.0.1:9000/minio/health/ready >/dev/null; then
               exit 0
             fi
             sleep 1
           done
-          docker logs cogdoc-ci-minio
+          cat "$RUNNER_TEMP/minio.log"
           exit 1
 
       - name: Verify release version sources
