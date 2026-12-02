@@ -780,6 +780,25 @@ test("mobile navigation closes after route change", async ({ page }) => {
   await expect(navigation).toBeHidden();
 });
 
+test("audit list keeps valid records visible beside an out-of-range date", async ({ page }) => {
+  await installApi(page, { permissions: ["read", "manage_access"] });
+  await page.route("**/audit-events?*", (route) => json(route, { events: [
+    { action: "invalid-date-event", created_at: 8640000000000001 },
+    { action: "valid-date-event", created_at: "2026-08-01T12:00:00Z" },
+  ] }));
+  await page.goto("/login");
+  await page.getByLabel("邮箱").fill("alice@acme.example");
+  await page.getByLabel("密码").fill("correct horse battery");
+  await page.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  await page.goto("/admin/audit");
+  const rowFor = (action: string) => page.getByRole("row").filter({
+    has: page.getByRole("cell", { name: action, exact: true }),
+  });
+  await expect(rowFor("invalid-date-event").getByRole("cell").last()).toHaveText("—");
+  await expect(rowFor("valid-date-event").getByRole("cell").last()).toContainText("2026");
+});
+
 test.describe("knowledge upload queue", () => {
   async function openUpload(page: Page) {
     const api = await installApi(page, { initialKnowledgeBase: true });
